@@ -50,7 +50,7 @@ class QuickShareService: ObservableObject {
 
         for svc in services {
             let title = svc.title
-            let imgData = svc.image.tiffRepresentation
+            let imgData = Self.iconData(from: svc.image)
             let supportsRawText = svc.canPerform(withItems: ["Test Text"])
             let provider = QuickShareProvider(id: title, imageData: imgData, supportsRawText: supportsRawText)
             if !providers.contains(provider) {
@@ -72,6 +72,36 @@ class QuickShareService: ObservableObject {
 
     }
     
+    /// A small PNG of a service's icon. `tiffRepresentation` would keep every
+    /// representation the icon ships with, uncompressed -- 70 MB apiece for
+    /// some services, held for the life of the app.
+    private static func iconData(from image: NSImage, pixels: Int = 128) -> Data? {
+        guard image.size.width > 0, image.size.height > 0,
+              let rep = NSBitmapImageRep(
+                  bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
+                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+              ),
+              let context = NSGraphicsContext(bitmapImageRep: rep)
+        else { return nil }
+
+        let side = CGFloat(pixels)
+        let scale = side / max(image.size.width, image.size.height)
+        let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        context.imageInterpolation = .high
+        image.draw(in: NSRect(
+            x: (side - size.width) / 2, y: (side - size.height) / 2,
+            width: size.width, height: size.height
+        ))
+        // Keep the icon's point size: the Settings picker shows it at that size.
+        let points = max(image.size.width, image.size.height)
+        rep.size = NSSize(width: points, height: points)
+        return rep.representation(using: .png, properties: [:])
+    }
+
     // MARK: - File Picker
     @MainActor
     func showFilePicker(for provider: QuickShareProvider, from view: NSView?) async {
