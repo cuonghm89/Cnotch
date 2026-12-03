@@ -94,6 +94,16 @@ struct ContentView: View {
     /// display -- enough for a short marquee, without ballooning sideways.
     private let compactInfoWingWidth: CGFloat = 120
 
+    /// Lyrics need room to be readable, so the wings widen while a lyric line
+    /// shows; everything else keeps the default wings. The window is centered
+    /// on the screen, so beside a real notch the wings must stay equal or the
+    /// black gap drifts off the cutout and the notch hides the lyric. Without
+    /// a notch there's no gap to line up, so the time side can shrink instead.
+    private var compactWings: (leading: CGFloat, trailing: CGFloat) {
+        guard showsCompactLyrics else { return (compactInfoWingWidth, compactInfoWingWidth) }
+        return screenHasPhysicalNotch ? (180, 180) : (240, 76)
+    }
+
     private var screenHasPhysicalNotch: Bool {
         hasPhysicalNotch(screenUUID: vm.screenUUID)
     }
@@ -373,7 +383,7 @@ struct ContentView: View {
         // sits right below it on screen (e.g. a maximized browser's tab
         // strip) -- width-only growth only pushes menu bar icons aside.
         if showsCompactLyrics || showsCompactTrackInfo || showsCompactSystemInfo {
-            return .init(width: physicalNotchWidth + compactInfoWingWidth * 2, height: baseSize.height)
+            return .init(width: physicalNotchWidth + compactWings.leading + compactWings.trailing, height: baseSize.height)
         }
 
         if let entry = clipboardHistory.hudEntry {
@@ -969,13 +979,14 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 leading()
                     .padding(.leading, 14)
-                    .frame(width: compactInfoWingWidth, alignment: .leading)
+                    .padding(.trailing, 6) // keep the marquee clear of the cutout's edge
+                    .frame(width: compactWings.leading, alignment: .leading)
                 Rectangle()
                     .fill(.black)
                     .frame(width: physicalNotchWidth)
                 trailing()
                     .padding(.trailing, 14)
-                    .frame(width: compactInfoWingWidth, alignment: .trailing)
+                    .frame(width: compactWings.trailing, alignment: .trailing)
             }
             .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
             .foregroundStyle(.gray)
@@ -986,7 +997,7 @@ struct ContentView: View {
                 trailing()
             }
             .padding(.horizontal, 14)
-            .frame(width: physicalNotchWidth + compactInfoWingWidth * 2, height: vm.effectiveClosedNotchHeight, alignment: .center)
+            .frame(width: physicalNotchWidth + compactWings.leading + compactWings.trailing, height: vm.effectiveClosedNotchHeight, alignment: .center)
             .foregroundStyle(.gray)
         }
     }
