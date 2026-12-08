@@ -74,6 +74,59 @@ final class QuickScreenshot {
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
     }
 
+    // MARK: - Setup on a new Mac
+
+    /// macOS's own Cmd-Shift-3 and Cmd-Shift-4 (symbolic hot keys 28 and 30).
+    /// While they are on, the system takes the keys before CNotch hears them.
+    private static let systemHotKeys: [String: [Int]] = [
+        "28": [51, 20, 1_179_648],
+        "30": [52, 21, 1_179_648],
+    ]
+    private static let hotKeysDomain = "com.apple.symbolichotkeys" as CFString
+    private static let hotKeysKey = "AppleSymbolicHotKeys" as CFString
+
+    private static var systemHotKeyTable: [String: Any] {
+        CFPreferencesCopyAppValue(hotKeysKey, hotKeysDomain) as? [String: Any] ?? [:]
+    }
+
+    /// True while macOS still owns either key. A missing entry means the
+    /// factory default, which is on.
+    static var systemShortcutsEnabled: Bool {
+        let table = systemHotKeyTable
+        return systemHotKeys.keys.contains { key in
+            (table[key] as? [String: Any])?["enabled"] as? Bool ?? true
+        }
+    }
+
+    /// Switches both off, the same as unticking them in Keyboard Settings,
+    /// and asks the system to pick the change up without logging out.
+    static func disableSystemShortcuts() {
+        var table = systemHotKeyTable
+        for (key, parameters) in systemHotKeys {
+            table[key] = [
+                "enabled": false,
+                "value": ["parameters": parameters, "type": "standard"],
+            ] as [String: Any]
+        }
+        CFPreferencesSetAppValue(hotKeysKey, table as CFDictionary, hotKeysDomain)
+        CFPreferencesAppSynchronize(hotKeysDomain)
+
+        let activate = Process()
+        activate.executableURL = URL(fileURLWithPath:
+            "/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings")
+        activate.arguments = ["-u"]
+        try? activate.run()
+    }
+
+    /// Asks once; macOS shows its prompt only the first time, so after that
+    /// the Settings pane is the only way in.
+    static func requestScreenRecording() {
+        if !CGRequestScreenCaptureAccess(),
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     private static func existingDirectory(_ path: String) -> URL? {
         let expanded = (path as NSString).expandingTildeInPath
         var isDirectory: ObjCBool = false

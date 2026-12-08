@@ -2811,6 +2811,13 @@ private func settingsBadge(text: LocalizedStringKey) -> some View {
 private struct ShortcutSettings: View {
     @Default(.quickScreenshotEnabled) private var quickScreenshotEnabled
     @Default(.quickScreenshotFolder) private var quickScreenshotFolder
+    @State private var systemShortcutsOn = QuickScreenshot.systemShortcutsEnabled
+    @State private var screenRecordingAllowed = CGPreflightScreenCaptureAccess()
+
+    private func refreshSetup() {
+        systemShortcutsOn = QuickScreenshot.systemShortcutsEnabled
+        screenRecordingAllowed = CGPreflightScreenCaptureAccess()
+    }
 
     var body: some View {
         Form {
@@ -2830,6 +2837,28 @@ private struct ShortcutSettings: View {
             Section {
                 Defaults.Toggle(key: .quickScreenshotEnabled) {
                     Text("Enable quick screenshots")
+                }
+                if quickScreenshotEnabled && systemShortcutsOn {
+                    HStack {
+                        Text("macOS still uses ⌘⇧3 and ⌘⇧4, so CNotch never sees them")
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button("Turn off macOS's") {
+                            QuickScreenshot.disableSystemShortcuts()
+                            refreshSetup()
+                        }
+                    }
+                }
+                if quickScreenshotEnabled && !screenRecordingAllowed {
+                    HStack {
+                        Text("Screen Recording permission is off")
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button("Allow…") {
+                            QuickScreenshot.requestScreenRecording()
+                            refreshSetup()
+                        }
+                    }
                 }
                 shortcut("Capture a selection", for: .captureScreenshot)
                     .disabled(!quickScreenshotEnabled)
@@ -2863,6 +2892,10 @@ private struct ShortcutSettings: View {
             }
         }
         .formStyle(.grouped)
+        // Coming back from System Settings is when either answer changes.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshSetup()
+        }
     }
 
     private func shortcut(_ label: LocalizedStringKey, for name: KeyboardShortcuts.Name) -> some View {
