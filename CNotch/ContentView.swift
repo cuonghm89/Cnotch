@@ -357,6 +357,19 @@ struct ContentView: View {
             && coordinator.musicLiveActivityEnabled
     }
 
+    /// Indicators that draw on both sides of the notch and leave the middle
+    /// black. Without wings of their own the pill stays exactly as wide as the
+    /// cutout, so a real notch hides them completely.
+    private var showsWingedIndicator: Bool {
+        guard vm.notchState == .closed else { return false }
+        if voiceMemo.isRecording || pomodoro.isRunning { return true }
+        guard coordinator.expandingView.show else { return false }
+        switch coordinator.expandingView.type {
+        case .liveActivity, .screenshot, .pendingScreenshot, .download: return true
+        default: return false
+        }
+    }
+
     private var sneakPeekAnimation: Animation {
         .easeInOut(duration: reduceMotion ? 0.12 : 0.24)
     }
@@ -391,6 +404,10 @@ struct ContentView: View {
                 return .init(width: max(baseSize.width + 96, 260), height: max(baseSize.height, 54))
             }
             return .init(width: max(baseSize.width + 130, 280), height: max(baseSize.height, 58))
+        }
+
+        if showsWingedIndicator {
+            return .init(width: physicalNotchWidth + 2 * compactInfoWingWidth, height: baseSize.height)
         }
 
         if coordinator.expandingView.type == .battery && coordinator.expandingView.show
@@ -717,6 +734,9 @@ struct ContentView: View {
             updateClosedNotchViewport()
         }
         .onChange(of: clipboardHistory.hudEntry) { _, _ in
+            updateClosedNotchViewport()
+        }
+        .onChange(of: showsWingedIndicator) { _, _ in
             updateClosedNotchViewport()
         }
         .onReceive(musicManager.$isPlaying.combineLatest(musicManager.$isPlayerIdle)) { _, _ in
